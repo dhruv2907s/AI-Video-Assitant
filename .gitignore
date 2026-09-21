@@ -1,0 +1,51 @@
+# Virtual environment
+venv/
+.venv/
+env/
+
+# Environment variables / API keys
+.env
+.env.*
+!.env.example
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Jupyter Notebook
+.ipynb_checkpoints/
+
+# macOS
+.DS_Store
+
+# VS Code
+.vscode/
+
+# PyCharm
+.idea/
+
+# Logs
+*.log
+
+# Generated files
+outputs/
+output/
+temp/
+tmp/
+
+# Model/cache files
+models/
+checkpoints/
+*.pt
+*.pth
+*.onnx
+
+# Python packaging
+*.egg-info/
+dist/
+build/
+
+# Test/cache
+.pytest_cache/
+.coverage
