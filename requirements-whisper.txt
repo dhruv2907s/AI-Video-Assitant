@@ -1,0 +1,4 @@
+# Optional: run English transcription on your own machine with Whisper
+# (then set TRANSCRIBE_ENGINE=whisper in .env). Not needed for the deployed app.
+openai-whisper>=20231117
+torch>=2.2.0

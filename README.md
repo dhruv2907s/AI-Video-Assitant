@@ -1,346 +1,138 @@
 # AI Video Assistant
 
-An AI-powered meeting intelligence application that transforms meeting videos into searchable, structured meeting insights.
+Turn a meeting recording into something you can act on. Upload a video (or paste a YouTube link) and the app transcribes it, writes a title and summary, pulls out the **action items** (with owners and deadlines), **key decisions** and **open questions**, and lets you **chat with the meeting**. Answers come only from what was actually said.
 
-The application accepts a YouTube URL or local video file, transcribes the meeting, generates a summary and title, extracts action items, key decisions, and open questions, and provides a Retrieval-Augmented Generation (RAG) chat interface for asking questions about the meeting.
+English and **Hinglish** meetings are supported: Hinglish speech is transcribed and translated to English in one step.
 
-## Features
+## What you get
 
-- YouTube URL or local video input
-- English transcription using OpenAI Whisper
-- Hinglish transcription and English translation using Sarvam AI
-- Automatic meeting title generation
-- AI-generated meeting summaries
-- Action item extraction with owners and deadlines
-- Key decision extraction
-- Open question and follow-up detection
-- Transcript-based RAG question answering
-- Interactive Streamlit interface
-- Local Chroma vector store for semantic retrieval
+| | |
+|---|---|
+| **Title** | A short, specific name for the meeting |
+| **Summary** | The meeting in a handful of bullet points |
+| **Action items** | Task, owner and deadline ("Not specified" when nobody said) |
+| **Key decisions** | What was agreed |
+| **Open questions** | What was left unresolved or needs follow-up |
+| **Transcript** | The full text, searchable in the page |
+| **Chat** | Ask anything ("Who owns the payment API?"); answers are grounded in the transcript, and the assistant says so when something wasn't discussed |
+| **Report** | Everything above as one Markdown file |
 
-## Architecture
+## How it works
 
 ```text
-                         YouTube / Local Video
-                                  |
-                                  v
-                          Audio Processing
-                                  |
-                                  v
-                           Transcription
-                         /              \
-                    English            Hinglish
-                       |                  |
-                    Whisper            Sarvam AI
-                         \              /
-                          \            /
-                           v          v
-                         Transcript
-                              |
-             +----------------+----------------+
-             |                |                |
-             v                v                v
-        Title Generation   Summarisation    Information
-                                            Extraction
-                                             |
-                                  +----------+----------+
-                                  |          |          |
-                                  v          v          v
-                               Actions   Decisions   Questions
-                                  |
-                                  v
-                          Transcript Chunking
-                                  |
-                                  v
-                     HuggingFace Embeddings
-                                  |
-                                  v
-                             ChromaDB
-                                  |
-                                  v
-                            RAG Retriever
-                                  |
-                                  v
-                            Mistral AI
-                                  |
-                                  v
-                           Meeting Chat
+ Video file / YouTube link
+            │
+            ▼
+   FFmpeg → 16 kHz mono audio, split into 10-minute parts
+            │
+            ├── English  → Mistral Voxtral (speech-to-text API)
+            └── Hinglish → Sarvam AI (speech-to-text + translation to English)
+            │
+            ▼
+        Transcript
+            │
+   ┌────────┼──────────────────────────────┐
+   ▼        ▼                              ▼
+ Title   Summary (map-reduce over       Action items · Decisions · Open questions
+         3,000-character sections)      (Mistral, one focused prompt each)
+            │
+            ▼
+   500-character overlapping chunks → Mistral embeddings → in-memory vector store
+            │
+            ▼
+   RAG chat: top-4 chunks + question → Mistral → answer
 ```
 
-## How It Works
+1. **Audio.** Uploaded files and YouTube downloads (via `yt-dlp`) are converted to 16 kHz mono WAV with FFmpeg and cut into 10-minute parts.
+2. **Transcription.** English parts go to Mistral's Voxtral transcription API as compressed MP3. Hinglish parts go to Sarvam AI, which transcribes and translates to English; its sync API takes at most 30 s of audio, so each part is sent as 25-second pieces.
+3. **Analysis.** Mistral (`mistral-small-latest`) generates the title, a map-reduce summary for long meetings, and the action items, decisions and questions, each with its own prompt.
+4. **Chat.** The transcript is split into overlapping chunks, embedded with `mistral-embed`, and held in a vector store that belongs to that one analysis. Each question retrieves the four closest chunks, and Mistral answers only from them.
 
-### 1. Audio Processing
+Everything is processed for the current session only: the recording and its audio are deleted as soon as the analysis finishes, and the vector store lives in memory, so two people using the app at once never see each other's meetings.
 
-The application accepts either a YouTube URL or a local video file and processes the input into audio chunks.
+## Tech stack
 
-### 2. Transcription
-
-For English meetings, the application uses a local Whisper model.
-
-For Hinglish meetings, the application uses Sarvam AI's speech-to-text translation API to transcribe and translate the audio into English.
-
-Sarvam audio is processed in 25-second pieces because the synchronous API has a 30-second audio limit.
-
-### 3. Meeting Analysis
-
-The generated transcript is passed to Mistral AI for multiple analysis tasks:
-
-- Meeting title generation
-- Meeting summarisation
-- Action item extraction
-- Key decision extraction
-- Open question detection
-
-### 4. RAG-Based Meeting Chat
-
-The transcript is split into smaller overlapping chunks and converted into embeddings using the `all-MiniLM-L6-v2` HuggingFace embedding model.
-
-The embeddings are stored in ChromaDB and retrieved using semantic similarity when the user asks a question.
-
-The retrieved transcript context is then provided to Mistral AI so that answers are grounded in the meeting transcript.
-
-## Tech Stack
-
-| Component | Technology |
+| Part | Technology |
 |---|---|
-| Frontend | Streamlit |
-| Programming Language | Python |
-| LLM | Mistral AI |
-| Speech-to-Text | OpenAI Whisper |
-| Hinglish STT / Translation | Sarvam AI |
-| RAG Framework | LangChain |
-| Vector Database | ChromaDB |
-| Embeddings | HuggingFace `all-MiniLM-L6-v2` |
-| Audio Processing | PyDub |
-| Media Processing | FFmpeg |
+| Interface | Streamlit |
+| Speech-to-text (English) | Mistral Voxtral (`voxtral-mini-latest`), or local OpenAI Whisper (optional) |
+| Speech-to-text + translation (Hinglish) | Sarvam AI (`saaras:v2.5`) |
+| LLM | Mistral (`mistral-small-latest`) via LangChain |
+| Embeddings | Mistral (`mistral-embed`) |
+| Retrieval | LangChain in-memory vector store, LCEL RAG chain |
+| Audio | FFmpeg, PyDub, yt-dlp |
 
-## Project Structure
+Transcription and embeddings both run through Mistral's API, so the app needs no GPU and no PyTorch. That's what lets it run on Streamlit Community Cloud's free tier.
+
+## Project structure
 
 ```text
 AI-Video-Assistant/
-│
-├── app.py
-│
+├── app.py                    # Streamlit interface
+├── main.py                   # Same pipeline from the command line
 ├── core/
-│   ├── transcriber.py
-│   ├── summarizer.py
-│   ├── extractor.py
-│   ├── rag_engine.py
-│   └── vector_store.py
-│
+│   ├── transcriber.py        # Mistral Voxtral / Whisper / Sarvam routing
+│   ├── summarizer.py         # Title + map-reduce summary
+│   ├── extractor.py          # Action items, decisions, open questions
+│   ├── vector_store.py       # Chunking, embeddings, per-meeting store
+│   └── rag_engine.py         # Chat chain
 ├── utils/
-│   └── audio_processor.py
-│
-├── vector_db/
-│
-├── .env
-├── .env.example
-├── .gitignore
-├── requirements.txt
-└── README.md
+│   └── audio_processor.py    # Download, convert, length check, chunking
+├── .streamlit/config.toml    # Theme and upload limit
+├── packages.txt              # FFmpeg for Streamlit Cloud
+├── requirements.txt          # What the app needs
+├── requirements-whisper.txt  # Optional: local Whisper
+└── .env.example
 ```
 
-## Installation
+## Run it locally
 
-### 1. Clone the Repository
-
-```bash
-git clone <YOUR_GITHUB_REPOSITORY_URL>
-cd AI-Video-Assistant
-```
-
-### 2. Create a Virtual Environment
+You need Python 3.10+ and FFmpeg (`brew install ffmpeg` on macOS, `sudo apt install ffmpeg` on Ubuntu).
 
 ```bash
-python3 -m venv venv
-```
-
-Activate the environment:
-
-```bash
-source venv/bin/activate
-```
-
-### 3. Install Dependencies
-
-```bash
+git clone https://github.com/dhruv2907s/AI-Video-Assitant.git
+cd AI-Video-Assitant
+python3 -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
-```
-
-### 4. Install FFmpeg
-
-FFmpeg is required for audio processing.
-
-On macOS:
-
-```bash
-brew install ffmpeg
-```
-
-Verify the installation:
-
-```bash
-ffmpeg -version
-```
-
-## API Keys
-
-Create a `.env` file in the root directory:
-
-```env
-MISTRAL_API_KEY=your_mistral_api_key
-SARVAM_API_KEY=your_sarvam_api_key
-```
-
-### Get API Keys
-
-- [Mistral AI](https://console.mistral.ai)
-- [Sarvam AI](https://dashboard.sarvam.ai)
-
-Mistral AI is used for meeting analysis, summarisation, information extraction, title generation, and RAG responses.
-
-Sarvam AI is used for Hinglish transcription and English translation.
-
-Additional optional configuration:
-
-```env
-WHISPER_MODEL=small
-SARVAM_STT_MODEL=saaras:v2.5
-```
-
-> **Important:** Never commit your `.env` file or expose your API keys publicly.
-
-## Running the Application
-
-Start the Streamlit application:
-
-```bash
+cp .env.example .env        # then add your keys
 streamlit run app.py
 ```
 
-The application will open in your browser.
+Or from the terminal, without the interface: `python main.py`.
 
-Enter either:
+### API keys
 
-```text
-YouTube URL
-```
-
-or:
-
-```text
-/path/to/local/video.mp4
-```
-
-Select the language:
-
-- English
-- Hinglish
-
-Then click **Analyse**.
-
-## Processing Pipeline
-
-Once analysis begins, the application runs the following pipeline:
-
-```text
-Audio Processing
-      ↓
-Transcription
-      ↓
-Title Generation
-      ↓
-Summarisation
-      ↓
-Action Items
-      ↓
-Key Decisions
-      ↓
-Open Questions
-      ↓
-RAG Vector Store
-      ↓
-Interactive Meeting Chat
-```
-
-## Example Questions
-
-After processing a meeting, you can ask questions such as:
-
-```text
-What were the main decisions made?
-
-Who is responsible for the backend implementation?
-
-What deadlines were discussed?
-
-What questions are still unresolved?
-
-What did the team decide about the project architecture?
-```
-
-The RAG system retrieves relevant sections of the transcript before generating the answer.
-
-## Environment Variables
-
-| Variable | Required | Description |
+| Key | Needed for | Get it |
 |---|---|---|
-| `MISTRAL_API_KEY` | Yes | Mistral AI API key |
-| `SARVAM_API_KEY` | Required for Hinglish | Sarvam AI API key |
-| `WHISPER_MODEL` | No | Whisper model, defaults to `small` |
-| `SARVAM_STT_MODEL` | No | Sarvam STT model, defaults to `saaras:v2.5` |
+| `MISTRAL_API_KEY` | Everything (transcription, analysis, chat) | [console.mistral.ai](https://console.mistral.ai) |
+| `SARVAM_API_KEY` | Hinglish meetings only | [dashboard.sarvam.ai](https://dashboard.sarvam.ai) |
 
-## RAG Configuration
+### Optional settings (`.env`)
 
-The current vector store uses:
+| Variable | Default | What it does |
+|---|---|---|
+| `MISTRAL_MODEL` | `mistral-small-latest` | Model for analysis and chat |
+| `MISTRAL_TRANSCRIBE_MODEL` | `voxtral-mini-latest` | Transcription model |
+| `TRANSCRIBE_ENGINE` | `mistral` | Set to `whisper` to transcribe English on your own machine (`pip install -r requirements-whisper.txt` first) |
+| `WHISPER_MODEL` | `small` | Whisper size when using the local engine |
+| `MAX_AUDIO_MINUTES` | `60` | Longest recording accepted (`0` = no limit) |
 
-```text
-Embedding Model: all-MiniLM-L6-v2
-Vector Database: ChromaDB
-Chunk Size: 500 characters
-Chunk Overlap: 50 characters
-Retriever: Similarity Search
-Retrieved Documents: 4
-```
+## Deploy on Streamlit Community Cloud
 
-The system instructs the RAG assistant to answer only using the provided meeting transcript context. If the requested information is not present in the transcript, the assistant is instructed to indicate that the information could not be found.
+1. Go to [share.streamlit.io](https://share.streamlit.io), sign in with GitHub and choose **Create app → Deploy a public app from GitHub**.
+2. Pick this repository, branch `main`, main file `app.py`.
+3. Under **Advanced settings → Secrets**, add:
+   ```toml
+   MISTRAL_API_KEY = "..."
+   SARVAM_API_KEY = "..."
+   ```
+4. Deploy. `packages.txt` installs FFmpeg and `requirements.txt` the Python packages.
 
-## Security
+Free Streamlit apps sleep after 12 hours without visitors; a visit (or the "Yes, get this app back up!" button) wakes them.
 
-API keys are loaded through environment variables and should not be committed to Git.
+## Limitations
 
-The repository should contain:
-
-```text
-.env.example
-```
-
-but `.env` should remain local and be included in `.gitignore`.
-
-Example `.env.example`:
-
-```env
-MISTRAL_API_KEY=
-SARVAM_API_KEY=
-
-WHISPER_MODEL=small
-SARVAM_STT_MODEL=saaras:v2.5
-```
-
-## Future Improvements
-
-- Speaker diarization
-- Timestamp-based transcript navigation
-- Persistent meeting history
-- Meeting-to-meeting search
-- Automatic task tracking
-- Calendar integration
-- Project management integration
-- Streaming transcription
-- Improved multilingual support
-- Retrieval reranking
-- Export summaries and action items to PDF or Markdown
-
-## License
-
-This project is intended for educational and research purposes.
+- YouTube often blocks downloads from cloud servers. On the hosted app, uploading the file is the reliable option.
+- Uploads are capped at 300 MB and, by default, 60 minutes of audio.
+- Speaker names come from what people say in the meeting, since there is no speaker diarisation, so owners are only as good as the conversation.
+- Each analysis lives in your browser session; refreshing the page starts over.
