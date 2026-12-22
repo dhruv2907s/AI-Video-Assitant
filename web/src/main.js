@@ -89,6 +89,7 @@ function ensureAwake() {
 }
 
 function applyHealth(h) {
+  if (state.lang === 'english' && h.engine) $('engine-note').textContent = `Transcribed with ${h.engine}.`;
   const parts = [];
   if (h.max_minutes) parts.push(`Up to ${h.max_minutes} min`);
   if (h.max_upload_mb) parts.push(`${h.max_upload_mb} MB per file`);
@@ -98,7 +99,7 @@ function applyHealth(h) {
     b.disabled = true;
     b.title = 'Hinglish is not enabled on this server';
   }
-  if (!h.mistral) alertMsg('The server is missing its MISTRAL_API_KEY, so analysis will not run yet.');
+  if (!h.groq) alertMsg('The server is missing its GROQ_API_KEY, so analysis will not run yet.');
   if (!h.captions) $('yt-note').textContent = 'YouTube often blocks downloads from cloud servers. If it does, download the video and upload the file instead.';
 }
 
@@ -116,7 +117,7 @@ $('lang').querySelectorAll('button').forEach((b) => b.addEventListener('click', 
   $('lang').querySelectorAll('button').forEach((x) => x.classList.toggle('is-on', x === b));
   $('engine-note').textContent = state.lang === 'hinglish'
     ? 'Transcribed and translated to English with Sarvam AI.'
-    : `Transcribed with ${state.health?.engine || 'Mistral Voxtral'}.`;
+    : `Transcribed with ${state.health?.engine || 'Groq Whisper'}.`;
 }));
 
 function pickFile(f) {
@@ -175,7 +176,7 @@ async function poll(id) {
     try { job = await api(`/api/jobs/${id}`); } catch (e) { await sleep(2500); continue; }
     if (job.stage === 'done') return job;
     if (job.stage === 'error') throw new Error(job.message);
-    showStep(job.stage, job.message, job.stage === 'transcribing' ? job.progress ?? 0 : null);
+    showStep(job.stage, job.message, typeof job.progress === 'number' ? job.progress : null);
     await sleep(1500);
   }
 }

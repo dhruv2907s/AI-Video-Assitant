@@ -1,19 +1,19 @@
 """Speech-to-text for a video's audio.
 
 Engines
-- English  → Mistral Voxtral (default, API) or local Whisper (TRANSCRIBE_ENGINE=whisper)
+- English  → Groq Whisper (default, free API: whisper-large-v3-turbo) or local Whisper (TRANSCRIBE_ENGINE=whisper)
 - Hinglish → Sarvam AI speech-to-text-translate (transcribes and translates to English)
 
-The Mistral engine needs no local model, so the app runs on small hosts such as
-Streamlit Community Cloud. Whisper is optional: `pip install openai-whisper` and set
-TRANSCRIBE_ENGINE=whisper to run transcription on your own machine instead.
+Groq runs Whisper on its own hardware, so the app needs no local model and runs on small hosts.
+Local Whisper is optional: `pip install -r requirements-whisper.txt` and set TRANSCRIBE_ENGINE=whisper.
 """
 import os
 
 import requests
 from pydub import AudioSegment
 
-MISTRAL_TRANSCRIBE_URL = "https://api.mistral.ai/v1/audio/transcriptions"
+from core.llm import groq_request
+
 SARVAM_STT_TRANSLATE_URL = "https://api.sarvam.ai/speech-to-text-translate"
 
 # Sarvam's sync STT-translate API rejects audio longer than 30s, so each chunk is
@@ -29,34 +29,27 @@ def _env(name: str, default: str = "") -> str:
 
 
 def english_engine() -> str:
-    return _env("TRANSCRIBE_ENGINE", "mistral").lower()
+    return _env("TRANSCRIBE_ENGINE", "groq").lower()
 
 
-# ── Mistral Voxtral ───────────────────────────────────────────────────────────
-def transcribe_chunk_mistral(chunk_path: str) -> str:
-    api_key = _env("MISTRAL_API_KEY")
-    if not api_key:
-        raise RuntimeError("MISTRAL_API_KEY is not set (add it to .env or the app's secrets).")
-
-    # send compressed mono MP3 rather than WAV: ~4x smaller uploads, same transcript
+# ── Groq Whisper ──────────────────────────────────────────────────────────────
+def transcribe_chunk_groq(chunk_path: str) -> str:
+    # send compressed mono MP3 rather than WAV: a 10-minute part is ~4.8 MB, well under Groq's 25 MB limit
     mp3_path = os.path.splitext(chunk_path)[0] + ".mp3"
     AudioSegment.from_file(chunk_path).set_channels(1).export(mp3_path, format="mp3", bitrate="64k")
     try:
         with open(mp3_path, "rb") as f:
-            response = requests.post(
-                MISTRAL_TRANSCRIBE_URL,
-                headers={"Authorization": f"Bearer {api_key}"},
+            resp = groq_request(
+                "POST", "/audio/transcriptions",
                 files={"file": (os.path.basename(mp3_path), f, "audio/mpeg")},
-                data={"model": _env("MISTRAL_TRANSCRIBE_MODEL", "voxtral-mini-latest")},
+                data={"model": _env("GROQ_WHISPER_MODEL", "whisper-large-v3-turbo"), "response_format": "json",
+                      "temperature": "0"},
                 timeout=300,
             )
     finally:
         if os.path.exists(mp3_path):
             os.remove(mp3_path)
-
-    if not response.ok:
-        raise RuntimeError(f"Mistral transcription failed ({response.status_code}): {response.text[:300]}")
-    return response.json().get("text", "")
+    return resp.json().get("text", "")
 
 
 # ── Local Whisper (optional) ──────────────────────────────────────────────────
@@ -112,7 +105,7 @@ def transcribe_chunk_sarvam(chunk_path: str) -> str:
 def engine_name(language: str = "english") -> str:
     if language.lower() == "hinglish":
         return "Sarvam AI"
-    return "Whisper (local)" if english_engine() == "whisper" else "Mistral Voxtral"
+    return "Whisper (local)" if english_engine() == "whisper" else "Groq Whisper"
 
 
 def transcribe_chunk(chunk_path: str, language: str = "english") -> str:
@@ -120,7 +113,7 @@ def transcribe_chunk(chunk_path: str, language: str = "english") -> str:
         return transcribe_chunk_sarvam(chunk_path)
     if english_engine() == "whisper":
         return transcribe_chunk_whisper(chunk_path)
-    return transcribe_chunk_mistral(chunk_path)
+    return transcribe_chunk_groq(chunk_path)
 
 
 def transcribe_all(chunks: list, language: str = "english", on_progress=None) -> str:

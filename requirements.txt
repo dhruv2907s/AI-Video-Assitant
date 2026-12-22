@@ -1,5 +1,5 @@
 # AI Video Assistant: what the deployed app needs.
-# Transcription and embeddings run on Mistral's API, so there is no PyTorch here.
+# Transcription and the AI model run on Groq's free API; embeddings use a small local ONNX model. No PyTorch.
 # For offline English transcription with local Whisper, also install requirements-whisper.txt.
 
 streamlit>=1.40
@@ -13,5 +13,5 @@ audioop-lts; python_version >= "3.13"   # pydub needs audioop, which Python 3.13
 # LLM, embeddings and RAG
 langchain-core>=0.3
 langchain-text-splitters>=0.3
-langchain-mistralai>=0.2
+fastembed>=0.4
 requests>=2.32

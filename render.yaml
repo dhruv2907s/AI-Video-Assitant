@@ -9,7 +9,7 @@ services:
     dockerContext: .
     healthCheckPath: /health
     envVars:
-      - key: MISTRAL_API_KEY
+      - key: GROQ_API_KEY            # free at console.groq.com
         sync: false
       - key: SARVAM_API_KEY          # optional: only for Hinglish videos
         sync: false

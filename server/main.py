@@ -6,8 +6,8 @@ Flow
   POST /api/jobs/{id}/ask        chat with the video → {"answer": ...}
   GET  /api/jobs/{id}/report.md  everything as one Markdown file
 
-Jobs live in memory for JOB_TTL_MINUTES and run one or two at a time, which keeps the
-service inside a small free instance. Recordings are deleted as soon as they're processed.
+Jobs live in memory for JOB_TTL_MINUTES and run one at a time, which keeps the service inside a
+small free instance and Groq's free-tier rate limits. Recordings are deleted as soon as they're processed.
 """
 import os
 import re
@@ -26,9 +26,9 @@ from pydantic import BaseModel
 
 load_dotenv()
 
-from core.extractor import extract_action_items, extract_key_decisions, extract_questions  # noqa: E402
+from core.analyzer import analyze  # noqa: E402
+from core.llm import LLMError  # noqa: E402
 from core.rag_engine import ask_question, build_rag_chain  # noqa: E402
-from core.summarizer import generate_title, summarize  # noqa: E402
 from core.transcriber import engine_name, transcribe_all  # noqa: E402
 from utils.audio_processor import InputError, YouTubeBlocked, new_workdir, prepare_audio  # noqa: E402
 from utils.youtube_captions import CaptionsError, captions_available, fetch_transcript  # noqa: E402
@@ -89,12 +89,6 @@ def _set(job: dict, **kw):
         job.update(kw)
 
 
-def count_items(text: str) -> int:
-    if not text or re.search(r"\bno (action items|key decisions|key points|open questions)\b", text, re.I):
-        return 0
-    return len(re.findall(r"(?m)^\s*\d+[.)]\s", text)) or 1
-
-
 def report_markdown(r: dict) -> str:
     return (
         f"# {r['title']}\n\n_{(str(round(r['minutes'])) + ' min · ') if r['minutes'] else ''}{r['words']:,} words · transcribed with {r['engine']}_\n\n"
@@ -137,28 +131,23 @@ def run_pipeline(job: dict, source: str, workdir: str, language: str):
         if not transcript:
             raise InputError("No speech was found in that recording.")
 
-        _set(job, stage="summarising", message="Writing the title and summary")
-        title = generate_title(transcript).strip().strip('"') or "Untitled video"
-        summary = summarize(transcript)
+        _set(job, stage="summarising", progress=0.0, message="Reading the transcript")
+        analysis = analyze(
+            transcript,
+            on_progress=lambda d, t: _set(
+                job, stage="summarising" if d < t else "extracting", progress=d / t,
+                message=f"Analysing · section {d} of {t - 1}" if d < t and t > 1 else "Writing the summary and key points"),
+        )
 
-        _set(job, stage="extracting", message="Finding action items, decisions and open questions")
-        action_items = extract_action_items(transcript)
-        decisions = extract_key_decisions(transcript)
-        questions = extract_questions(transcript)
-
-        _set(job, stage="indexing", message="Indexing the transcript for chat")
+        _set(job, stage="indexing", progress=None, message="Indexing the transcript for chat")
         rag_chain = build_rag_chain(transcript)
 
-        result = {
-            "title": title, "summary": summary, "action_items": action_items,
-            "key_decisions": decisions, "open_questions": questions, "transcript": transcript,
-            "minutes": minutes, "words": len(transcript.split()), "engine": engine,
-        }
-        result["counts"] = {k: count_items(result[k]) for k in ("action_items", "key_decisions", "open_questions")}
+        result = {**analysis, "transcript": transcript, "minutes": minutes,
+                  "words": len(transcript.split()), "engine": engine}
         _set(job, stage="done", message=f"Done in {time.time() - started:.0f} s", result=result, rag_chain=rag_chain)
-    except InputError as e:
+    except (InputError, LLMError) as e:
         _set(job, stage="error", message=str(e))
-    except Exception as e:  # API failures etc.
+    except Exception as e:  # anything unexpected
         _set(job, stage="error", message=f"Something went wrong: {type(e).__name__}: {str(e)[:300]}")
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
@@ -167,7 +156,7 @@ def run_pipeline(job: dict, source: str, workdir: str, language: str):
 # ── routes ────────────────────────────────────────────────────────────────────
 @app.get("/health")
 def health():
-    return {"ok": True, "mistral": bool(os.getenv("MISTRAL_API_KEY")), "sarvam": bool(os.getenv("SARVAM_API_KEY")),
+    return {"ok": True, "groq": bool(os.getenv("GROQ_API_KEY")), "sarvam": bool(os.getenv("SARVAM_API_KEY")),
             "captions": captions_available(),
             "engine": engine_name("english"), "max_minutes": int(os.getenv("MAX_AUDIO_MINUTES", "60") or 0),
             "max_upload_mb": MAX_UPLOAD_MB}
@@ -184,8 +173,8 @@ async def create_job(
     language = "hinglish" if language.lower() == "hinglish" else "english"
     if language == "hinglish" and not os.getenv("SARVAM_API_KEY"):
         raise HTTPException(400, "Hinglish isn't switched on for this deployment.")
-    if not os.getenv("MISTRAL_API_KEY"):
-        raise HTTPException(503, "The server has no MISTRAL_API_KEY set.")
+    if not os.getenv("GROQ_API_KEY"):
+        raise HTTPException(503, "The server has no GROQ_API_KEY set.")
     if not file and not (url and url.strip()):
         raise HTTPException(400, "Upload a recording or paste a YouTube link.")
     _rate_limit(_client_ip(request))
@@ -238,7 +227,10 @@ def ask(job_id: str, q: Question):
     question = q.question.strip()[:500]
     if not question:
         raise HTTPException(400, "Ask a question.")
-    return {"answer": ask_question(job["rag_chain"], question)}
+    try:
+        return {"answer": ask_question(job["rag_chain"], question)}
+    except LLMError as e:
+        raise HTTPException(503, str(e))
 
 
 @app.get("/api/jobs/{job_id}/report.md", response_class=PlainTextResponse)

@@ -16,9 +16,8 @@ try:
 except Exception:
     pass
 
-from core.extractor import extract_action_items, extract_key_decisions, extract_questions  # noqa: E402
+from core.analyzer import analyze  # noqa: E402
 from core.rag_engine import ask_question, build_rag_chain  # noqa: E402
-from core.summarizer import generate_title, summarize  # noqa: E402
 from core.transcriber import engine_name, transcribe_all  # noqa: E402
 from utils.audio_processor import InputError, new_workdir, prepare_audio  # noqa: E402
 
@@ -63,12 +62,6 @@ for key, default in {"result": None, "chat": [], "pending_q": None}.items():
     st.session_state.setdefault(key, default)
 
 
-def count_items(text: str) -> int:
-    if not text or re.search(r"\bno (action items|key decisions|key points|open questions)\b", text, re.I):
-        return 0
-    return len(re.findall(r"(?m)^\s*\d+[.)]\s", text)) or 1
-
-
 def report_markdown(r: dict) -> str:
     return (
         f"# {r['title']}\n\n_{r['minutes']:.0f} min · {r['words']:,} words · transcribed with {r['engine']}_\n\n"
@@ -84,8 +77,8 @@ with st.sidebar:
     for n, text in enumerate(
         [
             "Upload a recording or paste a YouTube link",
-            "Speech is transcribed (Mistral Voxtral, or Sarvam AI for Hinglish)",
-            "Mistral writes the title, summary, key points, action items and open questions",
+            "Speech is transcribed (Groq Whisper, or Sarvam AI for Hinglish)",
+            "A Groq model writes the title, summary, key points, action items and open questions",
             "The transcript is embedded so you can chat with the video",
         ],
         1,
@@ -94,8 +87,8 @@ with st.sidebar:
     st.divider()
     st.caption("Recordings are processed for this session only and deleted once the analysis is done.")
     st.markdown(f"[Source code on GitHub ↗]({REPO_URL})")
-    if not os.getenv("MISTRAL_API_KEY"):
-        st.warning("MISTRAL_API_KEY is not set, so analysis won't run. Add it to `.env` or the app's Secrets.")
+    if not os.getenv("GROQ_API_KEY"):
+        st.warning("GROQ_API_KEY is not set, so analysis won't run. Add it to `.env` or the app's Secrets.")
 
 # ─── Header ─────────────────────────────────────────────────────────────────────
 st.markdown('<div class="ava-kicker">Video intelligence</div>', unsafe_allow_html=True)
@@ -163,25 +156,15 @@ if run:
                 if not transcript:
                     raise InputError("No speech was found in that recording.")
 
-                st.write("Writing the title and summary")
-                title = generate_title(transcript).strip().strip('"')
-                summary = summarize(transcript)
-
-                st.write("Finding key points, action items and open questions")
-                action_items = extract_action_items(transcript)
-                decisions = extract_key_decisions(transcript)
-                questions = extract_questions(transcript)
+                abar = st.progress(0.0, text="Writing the summary, key points, action items and open questions")
+                analysis = analyze(transcript, on_progress=lambda d, t: abar.progress(d / t, text=f"Analysing · step {d} of {t}"))
 
                 st.write("Indexing the transcript for chat")
                 rag_chain = build_rag_chain(transcript)
 
                 st.session_state.result = {
-                    "title": title or "Untitled video",
+                    **analysis,
                     "transcript": transcript,
-                    "summary": summary,
-                    "action_items": action_items,
-                    "key_decisions": decisions,
-                    "open_questions": questions,
                     "rag_chain": rag_chain,
                     "minutes": minutes,
                     "words": len(transcript.split()),
@@ -213,7 +196,7 @@ if r:
 
     s1, s2, s3, s4 = st.columns([1, 1, 1, 1.2])
     for col, label, key in [(s1, "Action items", "action_items"), (s2, "Key points", "key_decisions"), (s3, "Open questions", "open_questions")]:
-        col.markdown(f'<div class="ava-stat"><b>{count_items(r[key])}</b><span>{label}</span></div>', unsafe_allow_html=True)
+        col.markdown(f'<div class="ava-stat"><b>{r["counts"][key]}</b><span>{label}</span></div>', unsafe_allow_html=True)
     with s4:
         st.download_button(
             "Download report (.md)",

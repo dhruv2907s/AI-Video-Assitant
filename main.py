@@ -1,8 +1,7 @@
 from dotenv import load_dotenv
 from utils.audio_processor import process_input
 from core.transcriber import transcribe_all
-from core.summarizer import summarize, generate_title
-from core.extractor import extract_action_items, extract_key_decisions, extract_questions
+from core.analyzer import analyze
 from core.rag_engine import build_rag_chain, ask_question
 
 
@@ -16,26 +15,11 @@ def run_pipeline(source :str, language :str = "english") -> dict:
     transcript = transcribe_all(chunks,language)
     print(f"raw transcription (first 300 characters ) {transcript[:300]}")
 
-    title = generate_title(transcript)
+    analysis = analyze(transcript)
 
-    summary = summarize(transcript)
-
-    action_item = extract_action_items(transcript)
-
-    decisions = extract_key_decisions(transcript)
-    questions = extract_questions(transcript)
-    
     rag_chain = build_rag_chain(transcript)
 
-    return {
-        "title": title,
-        "transcript": transcript,
-        "summary": summary,
-        "action_items": action_item,
-        "key_decisions": decisions,
-        "open_questions": questions,
-        "rag_chain": rag_chain,
-    }
+    return {**analysis, "transcript": transcript, "rag_chain": rag_chain}
 
 if __name__ == "__main__":
     # CLI entry point
@@ -47,7 +31,7 @@ if __name__ == "__main__":
     print(f"📌 Title: {result['title']}")
     print(f"\n📋 Summary:\n{result['summary']}")
     print(f"\n✅ Action Items:\n{result['action_items']}")
-    print(f"\n🔑 Key Decisions:\n{result['key_decisions']}")
+    print(f"\n🔑 Key Points:\n{result['key_decisions']}")
     print(f"\n❓ Open Questions:\n{result['open_questions']}")
     print("=" * 60)
 

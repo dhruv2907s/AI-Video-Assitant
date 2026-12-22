@@ -1,10 +1,4 @@
-import os
-
-from langchain_core.output_parsers import StrOutputParser
-from langchain_core.prompts import ChatPromptTemplate
-from langchain_core.runnables import RunnableLambda, RunnablePassthrough
-from langchain_mistralai import ChatMistralAI
-
+from core.llm import chat
 from core.vector_store import build_vector_store, get_retriever
 
 SYSTEM_PROMPT = """You are an expert video assistant. Answer the user's question
@@ -19,28 +13,21 @@ Context from the video transcript:
 {context}"""
 
 
-def get_llm():
-    return ChatMistralAI(
-        model=os.getenv("MISTRAL_MODEL", "mistral-small-latest"),
-        mistral_api_key=os.getenv("MISTRAL_API_KEY"),
-        temperature=0.3,
-    )
+class RagChain:
+    """Retriever over one video's transcript + a Groq model that answers from it."""
+
+    def __init__(self, transcript: str, k: int = 4):
+        self.retriever = get_retriever(build_vector_store(transcript), k=k)
+
+    def invoke(self, question: str) -> str:
+        docs = self.retriever.invoke(question)
+        context = "\n\n".join(d.page_content for d in docs)
+        return chat(SYSTEM_PROMPT.format(context=context), question, max_tokens=700, temperature=0.2)
 
 
-def format_docs(docs):
-    return "\n\n".join(doc.page_content for doc in docs)
+def build_rag_chain(transcript: str) -> RagChain:
+    return RagChain(transcript)
 
 
-def build_rag_chain(transcript: str):
-    retriever = get_retriever(build_vector_store(transcript), k=4)
-    prompt = ChatPromptTemplate.from_messages([("system", SYSTEM_PROMPT), ("human", "{question}")])
-    return (
-        {"context": retriever | RunnableLambda(format_docs), "question": RunnablePassthrough()}
-        | prompt
-        | get_llm()
-        | StrOutputParser()
-    )
-
-
-def ask_question(rag_chain, question: str) -> str:
+def ask_question(rag_chain: RagChain, question: str) -> str:
     return rag_chain.invoke(question)
