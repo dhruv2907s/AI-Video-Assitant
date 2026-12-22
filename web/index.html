@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AI Video Assistant: meeting summaries, action items and chat</title>
+    <meta name="description" content="Upload a meeting recording and get a summary, action items, decisions, open questions and a chat grounded in the transcript." />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <header class="top">
+      <div class="wrap top-row">
+        <span class="brand"><i></i>AI Video Assistant</span>
+        <span class="server" id="server" data-state="checking"><b></b><span>Connecting…</span></span>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <section class="hero">
+        <div class="kicker">Meeting intelligence</div>
+        <h1>Turn a meeting recording into decisions you can act on</h1>
+        <p>Upload a video and get a summary, action items with owners and deadlines, key decisions and open questions. Then ask it anything. Works with English and Hinglish meetings.</p>
+      </section>
+
+      <!-- input -->
+      <section class="panel" id="input">
+        <div class="input-grid">
+          <div>
+            <div class="seg" role="tablist">
+              <button role="tab" class="is-on" data-mode="file" aria-selected="true">Upload a recording</button>
+              <button role="tab" data-mode="url" aria-selected="false">YouTube link</button>
+            </div>
+            <label class="drop" id="drop" data-mode-panel="file">
+              <input type="file" id="file" accept=".mp4,.mov,.mkv,.webm,.avi,.mp3,.wav,.m4a,.aac,.ogg,.flac,video/*,audio/*" hidden />
+              <span class="drop-icon" aria-hidden="true">↑</span>
+              <span class="drop-main" id="drop-main">Drop a video or audio file here, or <u>browse</u></span>
+              <span class="drop-sub" id="drop-sub">MP4, MOV, MKV, WEBM, MP3, WAV, M4A…</span>
+            </label>
+            <div data-mode-panel="url" hidden>
+              <input class="text" id="url" type="url" placeholder="https://www.youtube.com/watch?v=..." />
+              <p class="note">YouTube sometimes blocks downloads from cloud servers. If that happens, download the video and upload it instead.</p>
+            </div>
+          </div>
+          <div class="side">
+            <div class="label">Spoken language</div>
+            <div class="seg seg-small" id="lang">
+              <button class="is-on" data-lang="english">English</button>
+              <button data-lang="hinglish">Hinglish → English</button>
+            </div>
+            <p class="note" id="engine-note">Transcribed with Mistral Voxtral.</p>
+            <button class="primary" id="go">Analyse meeting</button>
+            <p class="note" id="limits"></p>
+          </div>
+        </div>
+        <div class="alert" id="alert" hidden></div>
+      </section>
+
+      <!-- progress -->
+      <section class="panel" id="progress" hidden>
+        <div class="progress-head">
+          <div><div class="label">Analysing</div><div class="progress-msg" id="pmsg">Uploading…</div></div>
+          <div class="elapsed" id="elapsed">0:00</div>
+        </div>
+        <ol class="steps" id="steps">
+          <li data-step="upload">Upload</li>
+          <li data-step="audio">Audio</li>
+          <li data-step="transcribing">Transcription</li>
+          <li data-step="summarising">Summary</li>
+          <li data-step="extracting">Actions &amp; decisions</li>
+          <li data-step="indexing">Chat index</li>
+        </ol>
+        <div class="bar"><i id="bar"></i></div>
+      </section>
+
+      <!-- results -->
+      <section id="results" hidden>
+        <div class="meeting">
+          <div class="label">Meeting</div>
+          <h2 id="r-title"></h2>
+          <div class="chips" id="r-chips"></div>
+        </div>
+        <div class="stats">
+          <div class="stat"><b id="c-actions">0</b><span>Action items</span></div>
+          <div class="stat"><b id="c-decisions">0</b><span>Decisions</span></div>
+          <div class="stat"><b id="c-questions">0</b><span>Open questions</span></div>
+          <a class="ghost" id="report" href="#" download>Download report (.md)</a>
+        </div>
+
+        <div class="tabs" role="tablist" id="tabs">
+          <button class="is-on" data-tab="summary">Summary</button>
+          <button data-tab="action_items">Action items</button>
+          <button data-tab="key_decisions">Decisions</button>
+          <button data-tab="open_questions">Open questions</button>
+          <button data-tab="transcript">Transcript</button>
+        </div>
+        <article class="tab-body" id="tab-body"></article>
+
+        <div class="chat">
+          <div class="label">Ask about this meeting</div>
+          <div class="suggest" id="suggest">
+            <button>What were the main decisions?</button>
+            <button>Who owns which tasks?</button>
+            <button>What is still unresolved?</button>
+          </div>
+          <div class="msgs" id="msgs"></div>
+          <form class="ask" id="ask">
+            <input id="q" placeholder="Ask a question about the meeting" autocomplete="off" maxlength="500" />
+            <button class="primary" type="submit">Ask</button>
+          </form>
+        </div>
+
+        <button class="ghost again" id="again">Analyse another meeting</button>
+      </section>
+    </main>
+
+    <footer class="wrap foot">
+      <span>Recordings are processed for this session only and deleted once the analysis is done.</span>
+      <a href="https://github.com/dhruv2907s/AI-Video-Assitant" target="_blank" rel="noopener">Source on GitHub ↗</a>
+    </footer>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

@@ -1,0 +1,23 @@
+# Render Blueprint for the backend. Render → New → Blueprint → pick this repo.
+# The website (web/) goes on Vercel; see README.
+services:
+  - type: web
+    name: ai-video-assistant-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./server/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: MISTRAL_API_KEY
+        sync: false
+      - key: SARVAM_API_KEY          # optional: only for Hinglish meetings
+        sync: false
+      - key: ALLOWED_ORIGINS         # the Vercel site, e.g. https://ai-video-assistant.vercel.app
+        sync: false
+      - key: MAX_AUDIO_MINUTES
+        value: "45"
+      - key: MAX_UPLOAD_MB
+        value: "200"
+      - key: JOBS_PER_HOUR_PER_IP
+        value: "6"

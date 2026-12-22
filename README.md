@@ -54,7 +54,7 @@ Everything is processed for the current session only: the recording and its audi
 
 | Part | Technology |
 |---|---|
-| Interface | Streamlit |
+| Interface | Vite + JavaScript website; also a Streamlit version for local use |
 | Speech-to-text (English) | Mistral Voxtral (`voxtral-mini-latest`), or local OpenAI Whisper (optional) |
 | Speech-to-text + translation (Hinglish) | Sarvam AI (`saaras:v2.5`) |
 | LLM | Mistral (`mistral-small-latest`) via LangChain |
@@ -62,14 +62,24 @@ Everything is processed for the current session only: the recording and its audi
 | Retrieval | LangChain in-memory vector store, LCEL RAG chain |
 | Audio | FFmpeg, PyDub, yt-dlp |
 
-Transcription and embeddings both run through Mistral's API, so the app needs no GPU and no PyTorch. That's what lets it run on Streamlit Community Cloud's free tier.
+Transcription and embeddings both run through Mistral's API, so the backend needs no GPU and no PyTorch, and fits on Render's free plan.
+
+| Hosting | |
+|---|---|
+| Website | Vite + vanilla JS on **Vercel** (`web/`) |
+| API | FastAPI in Docker on **Render** (`server/`) |
 
 ## Project structure
 
 ```text
 AI-Video-Assistant/
-├── app.py                    # Streamlit interface
-├── main.py                   # Same pipeline from the command line
+├── web/                      # Website (Vercel)
+│   ├── index.html
+│   └── src/main.js, style.css
+├── server/                   # API (Render)
+│   ├── main.py               # FastAPI: jobs, progress, chat, report
+│   ├── requirements.txt
+│   └── Dockerfile            # Python + FFmpeg
 ├── core/
 │   ├── transcriber.py        # Mistral Voxtral / Whisper / Sarvam routing
 │   ├── summarizer.py         # Title + map-reduce summary
@@ -78,27 +88,47 @@ AI-Video-Assistant/
 │   └── rag_engine.py         # Chat chain
 ├── utils/
 │   └── audio_processor.py    # Download, convert, length check, chunking
-├── .streamlit/config.toml    # Theme and upload limit
-├── packages.txt              # FFmpeg for Streamlit Cloud
-├── requirements.txt          # What the app needs
+├── app.py                    # Streamlit version of the interface (local)
+├── main.py                   # Same pipeline from the command line
+├── render.yaml               # Render Blueprint for the API
+├── requirements.txt          # For app.py / main.py
 ├── requirements-whisper.txt  # Optional: local Whisper
 └── .env.example
 ```
 
+### API
+
+| Endpoint | |
+|---|---|
+| `GET /health` | Status and limits |
+| `POST /api/jobs` | Form data: `file` (upload) **or** `url`, plus `language` (`english` / `hinglish`). Returns `{"id": ...}` |
+| `GET /api/jobs/{id}` | Stage (`audio`, `transcribing`, `summarising`, `extracting`, `indexing`, `done`, `error`), progress, and the results when done |
+| `POST /api/jobs/{id}/ask` | `{"question": "..."}` → `{"answer": "..."}` |
+| `GET /api/jobs/{id}/report.md` | Everything as a Markdown file |
+
+Jobs are processed one at a time in the background and kept in memory for an hour. Each IP can start a limited number per hour, since every analysis uses the server's Mistral credits.
+
 ## Run it locally
 
-You need Python 3.10+ and FFmpeg (`brew install ffmpeg` on macOS, `sudo apt install ffmpeg` on Ubuntu).
+You need Python 3.10+, Node 18+ and FFmpeg (`brew install ffmpeg` on macOS, `sudo apt install ffmpeg` on Ubuntu).
 
 ```bash
 git clone https://github.com/dhruv2907s/AI-Video-Assitant.git
 cd AI-Video-Assitant
+cp .env.example .env              # then add your keys
+
+# API
 python3 -m venv venv && source venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env        # then add your keys
-streamlit run app.py
+pip install -r server/requirements.txt
+uvicorn server.main:app --reload --port 8000
+
+# Website (second terminal)
+cd web
+npm install
+npm run dev                       # http://localhost:5173, talks to http://localhost:8000
 ```
 
-Or from the terminal, without the interface: `python main.py`.
+Prefer a single command? The Streamlit version runs the same pipeline: `pip install -r requirements.txt && streamlit run app.py`. Or from the terminal: `python main.py`.
 
 ### API keys
 
@@ -117,22 +147,26 @@ Or from the terminal, without the interface: `python main.py`.
 | `WHISPER_MODEL` | `small` | Whisper size when using the local engine |
 | `MAX_AUDIO_MINUTES` | `60` | Longest recording accepted (`0` = no limit) |
 
-## Deploy on Streamlit Community Cloud
+## Deploy (Render + Vercel)
 
-1. Go to [share.streamlit.io](https://share.streamlit.io), sign in with GitHub and choose **Create app → Deploy a public app from GitHub**.
-2. Pick this repository, branch `main`, main file `app.py`.
-3. Under **Advanced settings → Secrets**, add:
-   ```toml
-   MISTRAL_API_KEY = "..."
-   SARVAM_API_KEY = "..."
-   ```
-4. Deploy. `packages.txt` installs FFmpeg and `requirements.txt` the Python packages.
+**1. API on Render**
+1. [render.com](https://render.com) → **New → Blueprint** → pick this repository. Render reads `render.yaml` and creates `ai-video-assistant-api` (Docker, free plan).
+2. Fill in `MISTRAL_API_KEY`, optionally `SARVAM_API_KEY`, and leave `ALLOWED_ORIGINS` blank for now.
+3. When it's live, open `https://<your-service>.onrender.com/health`. It should say `"ok": true, "mistral": true`.
 
-Free Streamlit apps sleep after 12 hours without visitors; a visit (or the "Yes, get this app back up!" button) wakes them.
+**2. Website on Vercel**
+1. [vercel.com](https://vercel.com) → **Add New → Project** → import this repository.
+2. Set **Root Directory** to `web` (Vite is detected automatically).
+3. Add the environment variable `VITE_API_URL` = your Render URL (no trailing slash).
+4. Deploy.
+
+**3. Connect them.** In Render, set `ALLOWED_ORIGINS` to your Vercel URL (comma-separate several) and redeploy.
+
+Render's free plan sleeps after 15 idle minutes. The website wakes it when the page opens and shows "Waking the server…" until it answers, which takes about a minute.
 
 ## Limitations
 
 - YouTube often blocks downloads from cloud servers. On the hosted app, uploading the file is the reliable option.
-- Uploads are capped at 300 MB and, by default, 60 minutes of audio.
+- The hosted demo caps uploads at 200 MB and 45 minutes of audio (`MAX_UPLOAD_MB`, `MAX_AUDIO_MINUTES`), and limits how many meetings one visitor can analyse per hour.
 - Speaker names come from what people say in the meeting, since there is no speaker diarisation, so owners are only as good as the conversation.
-- Each analysis lives in your browser session; refreshing the page starts over.
+- Results live on the server for an hour and aren't saved anywhere else; refreshing the page starts over.

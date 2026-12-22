@@ -1,0 +1,9 @@
+.git
+venv
+.venv
+web
+**/__pycache__
+.env
+*.mp4
+*.wav
+*.mp3
