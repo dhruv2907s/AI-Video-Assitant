@@ -22,9 +22,24 @@ class YouTubeBlocked(InputError):
     """YouTube refused to serve the audio to this server (common on cloud hosts)."""
 
 
+_YT_HOSTS = ("youtube.com", "youtu.be", "youtube-nocookie.com")
+# errors that mean the video itself can't be had, so a transcript fallback won't help either
+_YT_DEAD = ("video unavailable", "private video", "has been removed", "account associated with this video has been terminated",
+            "this live event will begin", "members-only", "join this channel", "unsupported url")
+
+
+def _is_youtube(url: str) -> bool:
+    return any(h in url.lower() for h in _YT_HOSTS)
+
+
 def _is_youtube_block(msg: str) -> bool:
+    """YouTube refusing this server: bot checks, 403/429, or the player response it won't serve to cloud IPs."""
     msg = msg.lower()
-    return any(k in msg for k in ("sign in to confirm", "not a bot", "http error 403", "429", "too many requests", "requested format is not available"))
+    return any(k in msg for k in (
+        "sign in to confirm", "not a bot", "confirm you", "http error 403", "429", "too many requests",
+        "requested format is not available", "failed to extract any player response", "unable to extract",
+        "precondition check failed", "po token", "page needs to be reloaded",
+    ))
 
 
 def new_workdir() -> str:
@@ -55,7 +70,11 @@ def download_youtube_audio(url: str, workdir: str) -> str:
                 return files[0]
         except yt_dlp.utils.DownloadError as e:
             last_error = str(e)
-            if not _is_youtube_block(last_error):
+            lower = last_error.lower()
+            if any(k in lower for k in _YT_DEAD):
+                raise InputError(f"That video can't be downloaded: {last_error.splitlines()[-1][:200]}") from e
+            # on a YouTube link, any other failure is almost always YouTube blocking this server
+            if not (_is_youtube(url) or _is_youtube_block(last_error)):
                 raise InputError(f"Couldn't download that link: {last_error.splitlines()[-1][:200]}") from e
     raise YouTubeBlocked(
         "YouTube refused the download from this server (it often blocks cloud hosts). "
