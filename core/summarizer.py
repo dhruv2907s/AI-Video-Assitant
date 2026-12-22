@@ -23,7 +23,7 @@ def summarize(transcript : str) -> str:
 
     map_prompt = ChatPromptTemplate.from_messages(
         [
-        ("system", "Summarize this portion of a meeting transcript concisely."),
+        ("system", "Summarize this portion of a video transcript concisely."),
         ("human", "{text}"),
     ]
     )
@@ -40,8 +40,8 @@ def summarize(transcript : str) -> str:
         [
         (
             "system",
-            "You are an expert meeting summarizer. Combine these partial summaries "
-            "into one final professional meeting summary in bullet points.",
+            "You are an expert video summarizer. Combine these partial summaries "
+            "into one final, clear summary of the whole video in bullet points.",
         ),
         ("human", "{text}"),
     ]
@@ -63,7 +63,7 @@ def generate_title(transcipt : str) -> str:
         ChatPromptTemplate.from_messages([
              (
                 "system",
-                "Based on the meeting transcript, generate a short professional meeting title "
+                "Based on the video transcript, generate a short, specific title for the video "
                 "(max 8 words). Only return the title, nothing else.",
             ),
             ("human", "{text}"),

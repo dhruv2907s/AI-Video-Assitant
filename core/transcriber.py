@@ -1,4 +1,4 @@
-"""Speech-to-text for meeting audio.
+"""Speech-to-text for a video's audio.
 
 Engines
 - English  → Mistral Voxtral (default, API) or local Whisper (TRANSCRIBE_ENGINE=whisper)
@@ -92,7 +92,7 @@ def _send_to_sarvam(piece_path: str) -> str:
 
 def transcribe_chunk_sarvam(chunk_path: str) -> str:
     if not _env("SARVAM_API_KEY"):
-        raise RuntimeError("SARVAM_API_KEY is not set (needed for Hinglish meetings).")
+        raise RuntimeError("SARVAM_API_KEY is not set (needed for Hinglish videos).")
 
     audio = AudioSegment.from_wav(chunk_path)
     piece_ms = SARVAM_PIECE_SECONDS * 1000

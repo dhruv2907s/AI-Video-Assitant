@@ -7,15 +7,15 @@ from langchain_mistralai import ChatMistralAI
 
 from core.vector_store import build_vector_store, get_retriever
 
-SYSTEM_PROMPT = """You are an expert meeting assistant. Answer the user's question
-based ONLY on the meeting transcript context provided below.
+SYSTEM_PROMPT = """You are an expert video assistant. Answer the user's question
+based ONLY on the video transcript context provided below.
 
 If the answer is not found in the context, say:
-"I could not find this information in the meeting transcript."
+"I could not find this information in the video."
 
 Always be concise and precise. If quoting someone, mention it clearly.
 
-Context from meeting transcript:
+Context from the video transcript:
 {context}"""
 
 

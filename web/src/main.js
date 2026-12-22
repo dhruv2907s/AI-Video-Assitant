@@ -182,7 +182,7 @@ async function poll(id) {
 $('go').addEventListener('click', async () => {
   alertMsg('');
   const url = $('url').value.trim();
-  if (state.mode === 'file' && !state.file) return alertMsg('Choose a recording to upload first.');
+  if (state.mode === 'file' && !state.file) return alertMsg('Choose a video to upload first.');
   if (state.mode === 'url' && !url) return alertMsg('Paste a YouTube link first.');
 
   $('go').disabled = true;

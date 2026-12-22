@@ -3,8 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>AI Video Assistant: meeting summaries, action items and chat</title>
-    <meta name="description" content="Upload a meeting recording and get a summary, action items, decisions, open questions and a chat grounded in the transcript." />
+    <title>AI Video Assistant: summaries, key points and chat for any video</title>
+    <meta name="description" content="Upload any video, a lecture, meeting, tutorial or podcast, and get a summary, key points, action items, open questions and a chat grounded in the transcript." />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   </head>
   <body>
@@ -17,9 +17,9 @@
 
     <main class="wrap">
       <section class="hero">
-        <div class="kicker">Meeting intelligence</div>
-        <h1>Turn a meeting recording into decisions you can act on</h1>
-        <p>Upload a video and get a summary, action items with owners and deadlines, key decisions and open questions. Then ask it anything. Works with English and Hinglish meetings.</p>
+        <div class="kicker">Video intelligence</div>
+        <h1>Understand any video in minutes</h1>
+        <p>Lectures, meetings, tutorials, podcasts, interviews: upload a video and get a summary, the key points, action items and open questions. Then ask it anything. Works with English and Hinglish.</p>
       </section>
 
       <!-- input -->
@@ -27,7 +27,7 @@
         <div class="input-grid">
           <div>
             <div class="seg" role="tablist">
-              <button role="tab" class="is-on" data-mode="file" aria-selected="true">Upload a recording</button>
+              <button role="tab" class="is-on" data-mode="file" aria-selected="true">Upload a video</button>
               <button role="tab" data-mode="url" aria-selected="false">YouTube link</button>
             </div>
             <label class="drop" id="drop" data-mode-panel="file">
@@ -48,7 +48,7 @@
               <button data-lang="hinglish">Hinglish → English</button>
             </div>
             <p class="note" id="engine-note">Transcribed with Mistral Voxtral.</p>
-            <button class="primary" id="go">Analyse meeting</button>
+            <button class="primary" id="go">Analyse video</button>
             <p class="note" id="limits"></p>
           </div>
         </div>
@@ -75,13 +75,13 @@
       <!-- results -->
       <section id="results" hidden>
         <div class="meeting">
-          <div class="label">Meeting</div>
+          <div class="label">Video</div>
           <h2 id="r-title"></h2>
           <div class="chips" id="r-chips"></div>
         </div>
         <div class="stats">
           <div class="stat"><b id="c-actions">0</b><span>Action items</span></div>
-          <div class="stat"><b id="c-decisions">0</b><span>Decisions</span></div>
+          <div class="stat"><b id="c-decisions">0</b><span>Key points</span></div>
           <div class="stat"><b id="c-questions">0</b><span>Open questions</span></div>
           <a class="ghost" id="report" href="#" download>Download report (.md)</a>
         </div>
@@ -89,27 +89,27 @@
         <div class="tabs" role="tablist" id="tabs">
           <button class="is-on" data-tab="summary">Summary</button>
           <button data-tab="action_items">Action items</button>
-          <button data-tab="key_decisions">Decisions</button>
+          <button data-tab="key_decisions">Key points</button>
           <button data-tab="open_questions">Open questions</button>
           <button data-tab="transcript">Transcript</button>
         </div>
         <article class="tab-body" id="tab-body"></article>
 
         <div class="chat">
-          <div class="label">Ask about this meeting</div>
+          <div class="label">Ask about this video</div>
           <div class="suggest" id="suggest">
-            <button>What were the main decisions?</button>
-            <button>Who owns which tasks?</button>
+            <button>What is this video about?</button>
+            <button>What are the main takeaways?</button>
             <button>What is still unresolved?</button>
           </div>
           <div class="msgs" id="msgs"></div>
           <form class="ask" id="ask">
-            <input id="q" placeholder="Ask a question about the meeting" autocomplete="off" maxlength="500" />
+            <input id="q" placeholder="Ask a question about the video" autocomplete="off" maxlength="500" />
             <button class="primary" type="submit">Ask</button>
           </form>
         </div>
 
-        <button class="ghost again" id="again">Analyse another meeting</button>
+        <button class="ghost again" id="again">Analyse another video</button>
       </section>
     </main>
 

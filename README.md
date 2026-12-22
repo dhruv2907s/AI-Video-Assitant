@@ -1,20 +1,20 @@
 # AI Video Assistant
 
-Turn a meeting recording into something you can act on. Upload a video (or paste a YouTube link) and the app transcribes it, writes a title and summary, pulls out the **action items** (with owners and deadlines), **key decisions** and **open questions**, and lets you **chat with the meeting**. Answers come only from what was actually said.
+Understand any video in minutes: a lecture, meeting, tutorial, podcast, interview or talk. Upload it (or paste a YouTube link) and the app transcribes it, writes a title and summary, pulls out the **key points**, **action items** (with owners and deadlines when they're mentioned) and **open questions**, and lets you **chat with the video**. Answers come only from what was actually said.
 
-English and **Hinglish** meetings are supported: Hinglish speech is transcribed and translated to English in one step.
+English and **Hinglish** videos are supported: Hinglish speech is transcribed and translated to English in one step.
 
 ## What you get
 
 | | |
 |---|---|
-| **Title** | A short, specific name for the meeting |
-| **Summary** | The meeting in a handful of bullet points |
-| **Action items** | Task, owner and deadline ("Not specified" when nobody said) |
-| **Key decisions** | What was agreed |
-| **Open questions** | What was left unresolved or needs follow-up |
+| **Title** | A short, specific name for the video |
+| **Summary** | The whole video in a handful of bullet points |
+| **Key points** | The main ideas, conclusions, findings or decisions worth remembering |
+| **Action items** | Tasks and next steps, with owner and deadline when mentioned |
+| **Open questions** | What was left unresolved or for follow-up |
 | **Transcript** | The full text, searchable in the page |
-| **Chat** | Ask anything ("Who owns the payment API?"); answers are grounded in the transcript, and the assistant says so when something wasn't discussed |
+| **Chat** | Ask anything ("What did the speaker say about attention?"); answers are grounded in the transcript, and the assistant says so when something isn't in the video |
 | **Report** | Everything above as one Markdown file |
 
 ## How it works
@@ -33,7 +33,7 @@ English and **Hinglish** meetings are supported: Hinglish speech is transcribed 
             │
    ┌────────┼──────────────────────────────┐
    ▼        ▼                              ▼
- Title   Summary (map-reduce over       Action items · Decisions · Open questions
+ Title   Summary (map-reduce over       Key points · Action items · Open questions
          3,000-character sections)      (Mistral, one focused prompt each)
             │
             ▼
@@ -45,10 +45,10 @@ English and **Hinglish** meetings are supported: Hinglish speech is transcribed 
 
 1. **Audio.** Uploaded files and YouTube downloads (via `yt-dlp`) are converted to 16 kHz mono WAV with FFmpeg and cut into 10-minute parts.
 2. **Transcription.** English parts go to Mistral's Voxtral transcription API as compressed MP3. Hinglish parts go to Sarvam AI, which transcribes and translates to English; its sync API takes at most 30 s of audio, so each part is sent as 25-second pieces.
-3. **Analysis.** Mistral (`mistral-small-latest`) generates the title, a map-reduce summary for long meetings, and the action items, decisions and questions, each with its own prompt.
+3. **Analysis.** Mistral (`mistral-small-latest`) generates the title, a map-reduce summary for long videos, and the key points, action items and open questions, each with its own prompt.
 4. **Chat.** The transcript is split into overlapping chunks, embedded with `mistral-embed`, and held in a vector store that belongs to that one analysis. Each question retrieves the four closest chunks, and Mistral answers only from them.
 
-Everything is processed for the current session only: the recording and its audio are deleted as soon as the analysis finishes, and the vector store lives in memory, so two people using the app at once never see each other's meetings.
+Everything is processed for the current session only: the recording and its audio are deleted as soon as the analysis finishes, and the vector store lives in memory, so two people using the app at once never see each other's videos.
 
 ## Tech stack
 
@@ -83,8 +83,8 @@ AI-Video-Assistant/
 ├── core/
 │   ├── transcriber.py        # Mistral Voxtral / Whisper / Sarvam routing
 │   ├── summarizer.py         # Title + map-reduce summary
-│   ├── extractor.py          # Action items, decisions, open questions
-│   ├── vector_store.py       # Chunking, embeddings, per-meeting store
+│   ├── extractor.py          # Key points, action items, open questions
+│   ├── vector_store.py       # Chunking, embeddings, per-video store
 │   └── rag_engine.py         # Chat chain
 ├── utils/
 │   └── audio_processor.py    # Download, convert, length check, chunking
@@ -106,7 +106,7 @@ AI-Video-Assistant/
 | `POST /api/jobs/{id}/ask` | `{"question": "..."}` → `{"answer": "..."}` |
 | `GET /api/jobs/{id}/report.md` | Everything as a Markdown file |
 
-Jobs are processed one at a time in the background and kept in memory for an hour. Each IP can start a limited number per hour, since every analysis uses the server's Mistral credits.
+Jobs are processed one at a time in the background and kept in memory for an hour. Each IP can analyse a limited number of videos per hour, since every analysis uses the server's Mistral credits.
 
 ## Run it locally
 
@@ -135,7 +135,7 @@ Prefer a single command? The Streamlit version runs the same pipeline: `pip inst
 | Key | Needed for | Get it |
 |---|---|---|
 | `MISTRAL_API_KEY` | Everything (transcription, analysis, chat) | [console.mistral.ai](https://console.mistral.ai) |
-| `SARVAM_API_KEY` | Hinglish meetings only | [dashboard.sarvam.ai](https://dashboard.sarvam.ai) |
+| `SARVAM_API_KEY` | Hinglish videos only | [dashboard.sarvam.ai](https://dashboard.sarvam.ai) |
 
 ### Optional settings (`.env`)
 
@@ -167,6 +167,6 @@ Render's free plan sleeps after 15 idle minutes. The website wakes it when the p
 ## Limitations
 
 - YouTube often blocks downloads from cloud servers. On the hosted app, uploading the file is the reliable option.
-- The hosted demo caps uploads at 200 MB and 45 minutes of audio (`MAX_UPLOAD_MB`, `MAX_AUDIO_MINUTES`), and limits how many meetings one visitor can analyse per hour.
-- Speaker names come from what people say in the meeting, since there is no speaker diarisation, so owners are only as good as the conversation.
+- The hosted demo caps uploads at 200 MB and 45 minutes of audio (`MAX_UPLOAD_MB`, `MAX_AUDIO_MINUTES`), and limits how many videos one visitor can analyse per hour.
+- There's no speaker diarisation, so names (e.g. task owners) only appear when people say them in the video.
 - Results live on the server for an hour and aren't saved anywhere else; refreshing the page starts over.

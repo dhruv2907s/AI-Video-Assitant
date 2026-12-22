@@ -51,8 +51,8 @@ if __name__ == "__main__":
     print(f"\n❓ Open Questions:\n{result['open_questions']}")
     print("=" * 60)
 
-    # Phase 2 — Chat with your meeting via RAG
-    print("\n💬 Chat with your meeting (type 'exit' to quit)\n")
+    # Phase 2 — Chat with the video via RAG
+    print("\n💬 Chat with the video (type 'exit' to quit)\n")
     rag_chain = result["rag_chain"]
     while True:
         question = input("You: ").strip()

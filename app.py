@@ -23,7 +23,7 @@ from core.transcriber import engine_name, transcribe_all  # noqa: E402
 from utils.audio_processor import InputError, new_workdir, prepare_audio  # noqa: E402
 
 REPO_URL = "https://github.com/dhruv2907s/AI-Video-Assitant"
-SUGGESTIONS = ["What were the main decisions?", "Who owns which tasks?", "What is still unresolved?"]
+SUGGESTIONS = ["What is this video about?", "What are the main takeaways?", "What is still unresolved?"]
 
 st.set_page_config(page_title="AI Video Assistant", page_icon="🎬", layout="wide")
 
@@ -64,7 +64,7 @@ for key, default in {"result": None, "chat": [], "pending_q": None}.items():
 
 
 def count_items(text: str) -> int:
-    if not text or re.search(r"\bno (action items|key decisions|open questions)\b", text, re.I):
+    if not text or re.search(r"\bno (action items|key decisions|key points|open questions)\b", text, re.I):
         return 0
     return len(re.findall(r"(?m)^\s*\d+[.)]\s", text)) or 1
 
@@ -73,7 +73,7 @@ def report_markdown(r: dict) -> str:
     return (
         f"# {r['title']}\n\n_{r['minutes']:.0f} min · {r['words']:,} words · transcribed with {r['engine']}_\n\n"
         f"## Summary\n\n{r['summary']}\n\n## Action items\n\n{r['action_items']}\n\n"
-        f"## Key decisions\n\n{r['key_decisions']}\n\n## Open questions\n\n{r['open_questions']}\n\n"
+        f"## Key points\n\n{r['key_decisions']}\n\n## Open questions\n\n{r['open_questions']}\n\n"
         f"## Transcript\n\n{r['transcript']}\n"
     )
 
@@ -85,8 +85,8 @@ with st.sidebar:
         [
             "Upload a recording or paste a YouTube link",
             "Speech is transcribed (Mistral Voxtral, or Sarvam AI for Hinglish)",
-            "Mistral writes the title, summary, action items, decisions and open questions",
-            "The transcript is embedded so you can chat with the meeting",
+            "Mistral writes the title, summary, key points, action items and open questions",
+            "The transcript is embedded so you can chat with the video",
         ],
         1,
     ):
@@ -98,21 +98,21 @@ with st.sidebar:
         st.warning("MISTRAL_API_KEY is not set, so analysis won't run. Add it to `.env` or the app's Secrets.")
 
 # ─── Header ─────────────────────────────────────────────────────────────────────
-st.markdown('<div class="ava-kicker">Meeting intelligence</div>', unsafe_allow_html=True)
+st.markdown('<div class="ava-kicker">Video intelligence</div>', unsafe_allow_html=True)
 st.markdown('<div class="ava-title">AI Video Assistant</div>', unsafe_allow_html=True)
 st.markdown(
-    '<div class="ava-sub">Turn a meeting recording into a summary, action items, decisions and open questions, '
-    "then ask it anything.</div>",
+    '<div class="ava-sub">Lectures, meetings, tutorials, podcasts: turn any video into a summary, key points, action items '
+    "and open questions, then ask it anything.</div>",
     unsafe_allow_html=True,
 )
 st.write("")
 
 # ─── Input ──────────────────────────────────────────────────────────────────────
 has_result = st.session_state.result is not None
-with st.expander("Analyse another meeting", expanded=not has_result) if has_result else st.container(border=True):
+with st.expander("Analyse another video", expanded=not has_result) if has_result else st.container(border=True):
     left, right = st.columns([3, 2], gap="large")
     with left:
-        tab_file, tab_link = st.tabs(["Upload a recording", "YouTube link"])
+        tab_file, tab_link = st.tabs(["Upload a video", "YouTube link"])
         with tab_file:
             upload = st.file_uploader(
                 "Video or audio file",
@@ -132,7 +132,7 @@ with st.expander("Analyse another meeting", expanded=not has_result) if has_resu
             label_visibility="collapsed",
         )
         st.caption(f"Transcribed with {engine_name(language)}.")
-        run = st.button("Analyse meeting", type="primary", use_container_width=True)
+        run = st.button("Analyse video", type="primary", use_container_width=True)
 
 # ─── Pipeline ───────────────────────────────────────────────────────────────────
 if run:
@@ -146,12 +146,12 @@ if run:
         source = link.strip()
 
     if not source:
-        st.error("Upload a recording or paste a YouTube link first.")
+        st.error("Upload a video or paste a YouTube link first.")
         shutil.rmtree(workdir, ignore_errors=True)
     else:
         st.session_state.result, st.session_state.chat = None, []
         started = time.time()
-        with st.status("Analysing the meeting…", expanded=True) as status:
+        with st.status("Analysing the video…", expanded=True) as status:
             try:
                 st.write("Preparing the audio")
                 chunks, minutes = prepare_audio(source, workdir)
@@ -167,7 +167,7 @@ if run:
                 title = generate_title(transcript).strip().strip('"')
                 summary = summarize(transcript)
 
-                st.write("Finding action items, decisions and open questions")
+                st.write("Finding key points, action items and open questions")
                 action_items = extract_action_items(transcript)
                 decisions = extract_key_decisions(transcript)
                 questions = extract_questions(transcript)
@@ -176,7 +176,7 @@ if run:
                 rag_chain = build_rag_chain(transcript)
 
                 st.session_state.result = {
-                    "title": title or "Untitled meeting",
+                    "title": title or "Untitled video",
                     "transcript": transcript,
                     "summary": summary,
                     "action_items": action_items,
@@ -189,7 +189,7 @@ if run:
                 }
                 status.update(label=f"Done in {time.time() - started:.0f} s", state="complete", expanded=False)
             except InputError as e:
-                status.update(label="Couldn't analyse that recording", state="error")
+                status.update(label="Couldn't analyse that video", state="error")
                 st.error(str(e))
             except Exception as e:  # API errors etc.
                 status.update(label="Something went wrong", state="error")
@@ -203,7 +203,7 @@ if run:
 r = st.session_state.result
 if r:
     st.markdown(
-        f"""<div class="ava-card"><div class="ava-label">Meeting</div>
+        f"""<div class="ava-card"><div class="ava-label">Video</div>
         <div class="ava-meeting">{html.escape(r['title'])}</div>
         <div class="ava-chips"><span class="ava-chip">{r['minutes']:.0f} min</span>
         <span class="ava-chip">{r['words']:,} words</span><span class="ava-chip">{html.escape(r['engine'])}</span></div></div>""",
@@ -212,7 +212,7 @@ if r:
     st.write("")
 
     s1, s2, s3, s4 = st.columns([1, 1, 1, 1.2])
-    for col, label, key in [(s1, "Action items", "action_items"), (s2, "Decisions", "key_decisions"), (s3, "Open questions", "open_questions")]:
+    for col, label, key in [(s1, "Action items", "action_items"), (s2, "Key points", "key_decisions"), (s3, "Open questions", "open_questions")]:
         col.markdown(f'<div class="ava-stat"><b>{count_items(r[key])}</b><span>{label}</span></div>', unsafe_allow_html=True)
     with s4:
         st.download_button(
@@ -223,7 +223,7 @@ if r:
             use_container_width=True,
         )
 
-    t_sum, t_act, t_dec, t_q, t_tr = st.tabs(["Summary", "Action items", "Decisions", "Open questions", "Transcript"])
+    t_sum, t_act, t_dec, t_q, t_tr = st.tabs(["Summary", "Action items", "Key points", "Open questions", "Transcript"])
     with t_sum:
         st.markdown(r["summary"])
     with t_act:
@@ -237,8 +237,8 @@ if r:
 
     # ── Chat ────────────────────────────────────────────────────────────────────
     st.divider()
-    st.markdown('<div class="ava-label">Ask about this meeting</div>', unsafe_allow_html=True)
-    question = st.chat_input("Ask a question about the meeting") or st.session_state.pending_q
+    st.markdown('<div class="ava-label">Ask about this video</div>', unsafe_allow_html=True)
+    question = st.chat_input("Ask a question about the video") or st.session_state.pending_q
     st.session_state.pending_q = None
 
     if not st.session_state.chat and not question:

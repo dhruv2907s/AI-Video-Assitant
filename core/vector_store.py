@@ -1,6 +1,6 @@
-"""Per-meeting vector store for the RAG chat.
+"""Per-video vector store for the RAG chat.
 
-Each analysed meeting gets its own in-memory store, so two people using the deployed app
+Each analysed video gets its own in-memory store, so two people using the deployed app
 at the same time never see each other's transcripts, and nothing is left on disk.
 Embeddings come from Mistral (`mistral-embed`), the same API key as the rest of the app,
 so no local embedding model or PyTorch is needed.

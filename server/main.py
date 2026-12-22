@@ -3,7 +3,7 @@
 Flow
   POST /api/jobs                 upload a recording (or send a link) → {"id": ...}
   GET  /api/jobs/{id}            poll: stage, progress, and the results when done
-  POST /api/jobs/{id}/ask        chat with the meeting → {"answer": ...}
+  POST /api/jobs/{id}/ask        chat with the video → {"answer": ...}
   GET  /api/jobs/{id}/report.md  everything as one Markdown file
 
 Jobs live in memory for JOB_TTL_MINUTES and run one or two at a time, which keeps the
@@ -65,7 +65,7 @@ def _rate_limit(ip: str):
     while q and now - q[0] > window:
         q.popleft()
     if JOBS_PER_HOUR_PER_IP and len(q) >= JOBS_PER_HOUR_PER_IP:
-        raise HTTPException(429, f"That's {JOBS_PER_HOUR_PER_IP} meetings this hour, the limit for this demo. Try again later.")
+        raise HTTPException(429, f"That's {JOBS_PER_HOUR_PER_IP} videos this hour, the limit for this demo. Try again later.")
     q.append(now)
 
 
@@ -89,7 +89,7 @@ def _set(job: dict, **kw):
 
 
 def count_items(text: str) -> int:
-    if not text or re.search(r"\bno (action items|key decisions|open questions)\b", text, re.I):
+    if not text or re.search(r"\bno (action items|key decisions|key points|open questions)\b", text, re.I):
         return 0
     return len(re.findall(r"(?m)^\s*\d+[.)]\s", text)) or 1
 
@@ -98,7 +98,7 @@ def report_markdown(r: dict) -> str:
     return (
         f"# {r['title']}\n\n_{r['minutes']:.0f} min · {r['words']:,} words · transcribed with {r['engine']}_\n\n"
         f"## Summary\n\n{r['summary']}\n\n## Action items\n\n{r['action_items']}\n\n"
-        f"## Key decisions\n\n{r['key_decisions']}\n\n## Open questions\n\n{r['open_questions']}\n\n"
+        f"## Key points\n\n{r['key_decisions']}\n\n## Open questions\n\n{r['open_questions']}\n\n"
         f"## Transcript\n\n{r['transcript']}\n"
     )
 
@@ -120,7 +120,7 @@ def run_pipeline(job: dict, source: str, workdir: str, language: str):
             raise InputError("No speech was found in that recording.")
 
         _set(job, stage="summarising", message="Writing the title and summary")
-        title = generate_title(transcript).strip().strip('"') or "Untitled meeting"
+        title = generate_title(transcript).strip().strip('"') or "Untitled video"
         summary = summarize(transcript)
 
         _set(job, stage="extracting", message="Finding action items, decisions and open questions")
@@ -215,7 +215,7 @@ class Question(BaseModel):
 def ask(job_id: str, q: Question):
     job = _get_job(job_id)
     if job["stage"] != "done":
-        raise HTTPException(409, "The meeting is still being analysed.")
+        raise HTTPException(409, "The video is still being analysed.")
     question = q.question.strip()[:500]
     if not question:
         raise HTTPException(400, "Ask a question.")
@@ -226,8 +226,8 @@ def ask(job_id: str, q: Question):
 def report(job_id: str):
     job = _get_job(job_id)
     if job["stage"] != "done":
-        raise HTTPException(409, "The meeting is still being analysed.")
-    name = re.sub(r"[^A-Za-z0-9 _-]", "", job["result"]["title"]).strip().replace(" ", "_")[:60] or "meeting"
+        raise HTTPException(409, "The video is still being analysed.")
+    name = re.sub(r"[^A-Za-z0-9 _-]", "", job["result"]["title"]).strip().replace(" ", "_")[:60] or "video"
     return PlainTextResponse(
         report_markdown(job["result"]), media_type="text/markdown",
         headers={"Content-Disposition": f'attachment; filename="{name}.md"'},

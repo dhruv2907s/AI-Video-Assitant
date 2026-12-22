@@ -23,10 +23,11 @@ def build_chain(system_prompt : str):
 
 def extract_action_items(transcript:str)->str:
     chain = build_chain(
-         "You are an expert meeting analyst. From the meeting transcript, "
-        "extract all action items. For each provide:\n"
+        "You are an expert video analyst. The transcript may come from any kind of video: "
+        "a meeting, lecture, tutorial, podcast, interview or talk. Extract every action item, "
+        "task or recommended next step it mentions. For each provide:\n"
         "- Task description\n"
-        "- Owner (who is responsible)\n"
+        "- Owner (who is responsible; write 'Not specified' if no one is named)\n"
         "- Deadline (if mentioned, else write 'Not specified')\n\n"
         "Format as a numbered list. If none found say 'No action items found.'"
     )
@@ -36,17 +37,18 @@ def extract_action_items(transcript:str)->str:
 
 def extract_key_decisions(transcript: str) -> str:
     chain = build_chain(
-        "You are an expert meeting analyst. From the meeting transcript, "
-        "extract all key decisions made. Format as a numbered list. "
-        "If none found say 'No key decisions found.'"
+        "You are an expert video analyst. From the video transcript, extract the key points: "
+        "the main ideas, conclusions, findings or decisions a viewer should remember. "
+        "Format as a numbered list of short, self-contained points. "
+        "If none found say 'No key points found.'"
     )
     return chain.invoke(transcript)
 
 
 def extract_questions(transcript: str) -> str:
     chain = build_chain(
-        "From the meeting transcript, extract all unresolved questions "
-        "or topics needing follow-up. Format as a numbered list. "
+        "From the video transcript, extract all unresolved questions, open problems "
+        "or topics left for follow-up. Format as a numbered list. "
         "If none found say 'No open questions found.'"
     )
     return chain.invoke(transcript)
