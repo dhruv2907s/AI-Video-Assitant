@@ -32,7 +32,7 @@ st.markdown(
     """
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600&display=swap');
-:root { --red:#e0241b; --ink:#f2f2ee; --muted:#9a9a94; --line:#26262b; --card:#131316; }
+:root { --red:#8b5cf6; --ink:#eeecf7; --muted:#9b97b0; --line:#2a2640; --card:#15131f; }
 html, body, [class*="css"], .stMarkdown, .stTextInput, .stButton { font-family: 'Inter', system-ui, sans-serif; }
 .block-container { padding-top: 4rem; max-width: 1180px; }
 h1, h2, h3, .ava-title, .ava-kicker, .ava-label { font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif !important; }
