@@ -43,7 +43,7 @@ English and **Hinglish** videos are supported: Hinglish speech is transcribed an
    RAG chat: top-4 chunks + question → Mistral → answer
 ```
 
-1. **Audio.** Uploaded files and YouTube downloads (via `yt-dlp`) are converted to 16 kHz mono WAV with FFmpeg and cut into 10-minute parts.
+1. **Audio.** Uploaded files and YouTube downloads (via `yt-dlp`) are converted to 16 kHz mono WAV with FFmpeg and cut into 10-minute parts. YouTube blocks most cloud servers, so if it refuses the audio, the app gets the video's transcript from Supadata instead (its existing captions, or an AI transcript when there are none) and skips straight to step 3.
 2. **Transcription.** English parts go to Mistral's Voxtral transcription API as compressed MP3. Hinglish parts go to Sarvam AI, which transcribes and translates to English; its sync API takes at most 30 s of audio, so each part is sent as 25-second pieces.
 3. **Analysis.** Mistral (`mistral-small-latest`) generates the title, a map-reduce summary for long videos, and the key points, action items and open questions, each with its own prompt.
 4. **Chat.** The transcript is split into overlapping chunks, embedded with `mistral-embed`, and held in a vector store that belongs to that one analysis. Each question retrieves the four closest chunks, and Mistral answers only from them.
@@ -61,6 +61,7 @@ Everything is processed for the current session only: the recording and its audi
 | Embeddings | Mistral (`mistral-embed`) |
 | Retrieval | LangChain in-memory vector store, LCEL RAG chain |
 | Audio | FFmpeg, PyDub, yt-dlp |
+| YouTube transcript fallback | Supadata (when YouTube blocks the server) |
 
 Transcription and embeddings both run through Mistral's API, so the backend needs no GPU and no PyTorch, and fits on Render's free plan.
 
@@ -136,6 +137,7 @@ Prefer a single command? The Streamlit version runs the same pipeline: `pip inst
 |---|---|---|
 | `MISTRAL_API_KEY` | Everything (transcription, analysis, chat) | [console.mistral.ai](https://console.mistral.ai) |
 | `SARVAM_API_KEY` | Hinglish videos only | [dashboard.sarvam.ai](https://dashboard.sarvam.ai) |
+| `SUPADATA_API_KEY` | Optional: YouTube links on a hosted server (see below). Free: 100 requests a month | [dash.supadata.ai](https://dash.supadata.ai) |
 
 ### Optional settings (`.env`)
 
@@ -151,7 +153,7 @@ Prefer a single command? The Streamlit version runs the same pipeline: `pip inst
 
 **1. API on Render**
 1. [render.com](https://render.com) → **New → Blueprint** → pick this repository. Render reads `render.yaml` and creates `ai-video-assistant-api` (Docker, free plan).
-2. Fill in `MISTRAL_API_KEY`, optionally `SARVAM_API_KEY`, and leave `ALLOWED_ORIGINS` blank for now.
+2. Fill in `MISTRAL_API_KEY`, optionally `SARVAM_API_KEY` (Hinglish) and `SUPADATA_API_KEY` (YouTube links), and leave `ALLOWED_ORIGINS` blank for now.
 3. When it's live, open `https://<your-service>.onrender.com/health`. It should say `"ok": true, "mistral": true`.
 
 **2. Website on Vercel**
@@ -166,7 +168,7 @@ Render's free plan sleeps after 15 idle minutes. The website wakes it when the p
 
 ## Limitations
 
-- YouTube often blocks downloads from cloud servers. On the hosted app, uploading the file is the reliable option.
+- YouTube blocks most downloads from cloud servers. The app tries the audio (with yt-dlp's default and alternative player clients), then falls back to the Supadata transcript if `SUPADATA_API_KEY` is set. Without that key, upload the file instead. Running locally, YouTube links usually work directly.
 - The hosted demo caps uploads at 200 MB and 45 minutes of audio (`MAX_UPLOAD_MB`, `MAX_AUDIO_MINUTES`), and limits how many videos one visitor can analyse per hour.
 - There's no speaker diarisation, so names (e.g. task owners) only appear when people say them in the video.
 - Results live on the server for an hour and aren't saved anywhere else; refreshing the page starts over.

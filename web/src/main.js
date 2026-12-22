@@ -99,6 +99,7 @@ function applyHealth(h) {
     b.title = 'Hinglish is not enabled on this server';
   }
   if (!h.mistral) alertMsg('The server is missing its MISTRAL_API_KEY, so analysis will not run yet.');
+  if (!h.captions) $('yt-note').textContent = 'YouTube often blocks downloads from cloud servers. If it does, download the video and upload the file instead.';
 }
 
 // ── input ───────────────────────────────────────────────────────────────────
@@ -216,7 +217,7 @@ function renderResults(job) {
   $('input').hidden = true;
   $('results').hidden = false;
   $('r-title').textContent = r.title;
-  $('r-chips').innerHTML = [`${Math.round(r.minutes)} min`, `${r.words.toLocaleString()} words`, r.engine].map((c) => `<span>${esc(c)}</span>`).join('');
+  $('r-chips').innerHTML = [r.minutes ? `${Math.round(r.minutes)} min` : null, `${r.words.toLocaleString()} words`, r.engine].filter(Boolean).map((c) => `<span>${esc(c)}</span>`).join('');
   $('c-actions').textContent = r.counts.action_items;
   $('c-decisions').textContent = r.counts.key_decisions;
   $('c-questions').textContent = r.counts.open_questions;

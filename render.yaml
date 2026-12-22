@@ -11,7 +11,9 @@ services:
     envVars:
       - key: MISTRAL_API_KEY
         sync: false
-      - key: SARVAM_API_KEY          # optional: only for Hinglish meetings
+      - key: SARVAM_API_KEY          # optional: only for Hinglish videos
+        sync: false
+      - key: SUPADATA_API_KEY        # optional: YouTube transcript fallback when YouTube blocks the audio
         sync: false
       - key: ALLOWED_ORIGINS         # the Vercel site, e.g. https://ai-video-assistant.vercel.app
         sync: false

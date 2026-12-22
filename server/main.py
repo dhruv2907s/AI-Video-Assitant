@@ -30,7 +30,8 @@ from core.extractor import extract_action_items, extract_key_decisions, extract_
 from core.rag_engine import ask_question, build_rag_chain  # noqa: E402
 from core.summarizer import generate_title, summarize  # noqa: E402
 from core.transcriber import engine_name, transcribe_all  # noqa: E402
-from utils.audio_processor import InputError, new_workdir, prepare_audio  # noqa: E402
+from utils.audio_processor import InputError, YouTubeBlocked, new_workdir, prepare_audio  # noqa: E402
+from utils.youtube_captions import CaptionsError, captions_available, fetch_transcript  # noqa: E402
 
 MAX_UPLOAD_MB = int(os.getenv("MAX_UPLOAD_MB", "300"))
 JOB_TTL_MINUTES = int(os.getenv("JOB_TTL_MINUTES", "60"))
@@ -96,7 +97,7 @@ def count_items(text: str) -> int:
 
 def report_markdown(r: dict) -> str:
     return (
-        f"# {r['title']}\n\n_{r['minutes']:.0f} min · {r['words']:,} words · transcribed with {r['engine']}_\n\n"
+        f"# {r['title']}\n\n_{(str(round(r['minutes'])) + ' min · ') if r['minutes'] else ''}{r['words']:,} words · transcribed with {r['engine']}_\n\n"
         f"## Summary\n\n{r['summary']}\n\n## Action items\n\n{r['action_items']}\n\n"
         f"## Key points\n\n{r['key_decisions']}\n\n## Open questions\n\n{r['open_questions']}\n\n"
         f"## Transcript\n\n{r['transcript']}\n"
@@ -107,15 +108,32 @@ def report_markdown(r: dict) -> str:
 def run_pipeline(job: dict, source: str, workdir: str, language: str):
     started = time.time()
     try:
-        _set(job, stage="audio", message="Preparing the audio")
-        chunks, minutes = prepare_audio(source, workdir)
-
-        _set(job, stage="transcribing", minutes=minutes, progress=0.0,
-             message=f"Transcribing {minutes:.0f} min with {engine_name(language)}")
-        transcript = transcribe_all(
-            chunks, language,
-            on_progress=lambda d, t: _set(job, progress=d / t, message=f"Transcribing · part {d} of {t}"),
-        )
+        _set(job, stage="audio", message="Getting the audio" if source.startswith("http") else "Preparing the audio")
+        engine = engine_name(language)
+        try:
+            chunks, minutes = prepare_audio(source, workdir)
+        except YouTubeBlocked:
+            # YouTube won't serve audio to cloud servers; use the video's transcript instead
+            if not captions_available():
+                raise
+            _set(job, stage="transcribing", progress=None,
+                 message="YouTube blocked the audio download, so fetching the video's transcript instead")
+            try:
+                transcript, minutes, _lang = fetch_transcript(source)
+            except CaptionsError as e:
+                raise InputError(f"YouTube blocked the audio download, and the transcript fallback failed too: {e} "
+                                 "Download the video and upload the file instead.") from e
+            limit = int(os.getenv("MAX_AUDIO_MINUTES", "60") or 0)
+            if limit and minutes > limit:
+                raise InputError(f"That video is {minutes:.0f} minutes long; this deployment handles up to {limit}.")
+            engine = "YouTube transcript (Supadata)"
+        else:
+            _set(job, stage="transcribing", minutes=minutes, progress=0.0,
+                 message=f"Transcribing {minutes:.0f} min with {engine}")
+            transcript = transcribe_all(
+                chunks, language,
+                on_progress=lambda d, t: _set(job, progress=d / t, message=f"Transcribing · part {d} of {t}"),
+            )
         if not transcript:
             raise InputError("No speech was found in that recording.")
 
@@ -134,7 +152,7 @@ def run_pipeline(job: dict, source: str, workdir: str, language: str):
         result = {
             "title": title, "summary": summary, "action_items": action_items,
             "key_decisions": decisions, "open_questions": questions, "transcript": transcript,
-            "minutes": minutes, "words": len(transcript.split()), "engine": engine_name(language),
+            "minutes": minutes, "words": len(transcript.split()), "engine": engine,
         }
         result["counts"] = {k: count_items(result[k]) for k in ("action_items", "key_decisions", "open_questions")}
         _set(job, stage="done", message=f"Done in {time.time() - started:.0f} s", result=result, rag_chain=rag_chain)
@@ -150,6 +168,7 @@ def run_pipeline(job: dict, source: str, workdir: str, language: str):
 @app.get("/health")
 def health():
     return {"ok": True, "mistral": bool(os.getenv("MISTRAL_API_KEY")), "sarvam": bool(os.getenv("SARVAM_API_KEY")),
+            "captions": captions_available(),
             "engine": engine_name("english"), "max_minutes": int(os.getenv("MAX_AUDIO_MINUTES", "60") or 0),
             "max_upload_mb": MAX_UPLOAD_MB}
 

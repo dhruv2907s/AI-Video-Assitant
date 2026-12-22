@@ -18,34 +18,49 @@ class InputError(ValueError):
     """A problem with what the user gave us (bad link, too long, blocked download)."""
 
 
+class YouTubeBlocked(InputError):
+    """YouTube refused to serve the audio to this server (common on cloud hosts)."""
+
+
+def _is_youtube_block(msg: str) -> bool:
+    msg = msg.lower()
+    return any(k in msg for k in ("sign in to confirm", "not a bot", "http error 403", "429", "too many requests", "requested format is not available"))
+
+
 def new_workdir() -> str:
     return tempfile.mkdtemp(prefix="ava_")
 
 
 def download_youtube_audio(url: str, workdir: str) -> str:
-    ydl_opts = {
+    """Download the best audio track. Tries yt-dlp's default player first, then its other
+    built-in player clients, since YouTube sometimes serves one when it refuses another."""
+    base = {
         "format": "bestaudio/best",
         "outtmpl": os.path.join(workdir, "source.%(ext)s"),
         "postprocessors": [{"key": "FFmpegExtractAudio", "preferredcodec": "wav"}],
         "quiet": True,
         "noplaylist": True,
     }
-    try:
-        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-            ydl.extract_info(url, download=True)
-    except yt_dlp.utils.DownloadError as e:
-        msg = str(e)
-        if "Sign in" in msg or "bot" in msg or "403" in msg:
-            raise InputError(
-                "YouTube refused the download from this server (it often blocks cloud hosts). "
-                "Download the video yourself and upload the file instead."
-            ) from e
-        raise InputError(f"Couldn't download that link: {msg.splitlines()[-1][:200]}") from e
-
-    files = glob.glob(os.path.join(workdir, "source.wav"))
-    if not files:
-        raise InputError("The download finished but no audio was found.")
-    return files[0]
+    attempts = [None, ["tv", "web_safari"], ["mweb"]]
+    last_error = ""
+    for clients in attempts:
+        opts = dict(base)
+        if clients:
+            opts["extractor_args"] = {"youtube": {"player_client": clients}}
+        try:
+            with yt_dlp.YoutubeDL(opts) as ydl:
+                ydl.extract_info(url, download=True)
+            files = glob.glob(os.path.join(workdir, "source.wav"))
+            if files:
+                return files[0]
+        except yt_dlp.utils.DownloadError as e:
+            last_error = str(e)
+            if not _is_youtube_block(last_error):
+                raise InputError(f"Couldn't download that link: {last_error.splitlines()[-1][:200]}") from e
+    raise YouTubeBlocked(
+        "YouTube refused the download from this server (it often blocks cloud hosts). "
+        "Download the video yourself and upload the file instead."
+    )
 
 
 def convert_to_wav(input_path: str, workdir: str) -> str:
